@@ -1,0 +1,46 @@
+# TS to MP4
+
+[简体中文](#简体中文)
+
+A small Qt desktop app that converts folders of MPEG-TS videos to MP4 with FFmpeg.
+
+- English and Simplified Chinese, with instant switching and a remembered preference.
+- Browse or drag in a folder, then convert several files at once. Nested folders are included by default.
+- A failed remux automatically retries with timestamp repair, AAC audio, then H.264/AAC encoding as needed.
+- MP4s are saved beside the inputs. Existing MP4s are skipped and source files are kept by default.
+
+## Run on Windows
+
+Download [FFmpeg](https://ffmpeg.org/download.html). Add its `bin` directory to `PATH`, or place `ffmpeg.exe` beside `TS-to-MP4.exe`. Open the converter, select a folder, and choose **Start conversion**. The app uses `ffprobe` for in-file progress when it is available.
+
+If you enable source deletion, a TS file is eligible only after a successful direct remux with zero FFmpeg warnings. The app keeps inputs that require a retry.
+
+## Build from source
+
+Use Python 3.10+ and the matching 64-bit Python interpreter for a Windows build.
+
+```console
+python -m pip install -r requirements.txt
+python app.py
+```
+
+To build the Windows EXE:
+
+```console
+python -m pip install -r requirements-build.txt
+python -m PyInstaller TS-to-MP4.spec
+```
+
+The standalone app is written to `dist/TS-to-MP4.exe`. FFmpeg is installed separately.
+
+## 简体中文
+
+一个用 FFmpeg 将文件夹内的 TS 视频批量转为 MP4 的 Qt 桌面工具。界面支持中英文即时切换，并记住语言选择。
+
+1. 从 [FFmpeg 下载页](https://ffmpeg.org/download.html) 安装 FFmpeg。把它的 `bin` 文件夹加入 `PATH`，或把 `ffmpeg.exe` 放到 `TS-to-MP4.exe` 旁边。
+2. 打开工具，浏览或拖入源文件夹，选择 **开始转换**。默认包含子文件夹。
+3. 成功生成的 MP4 保存在对应 TS 旁边。已有同名 MP4 会被跳过，源 TS 默认保留。
+
+工具优先无损封装，失败后会尝试修复时间戳、只转音频，再尝试重新编码。勾选删除源文件后，只有直接无损封装成功且无警告时才会删除该 TS。日志会显示每次尝试及原因。
+
+从源码运行及构建 Windows EXE 的命令见上方。
