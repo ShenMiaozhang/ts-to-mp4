@@ -29,6 +29,7 @@ class ConversionFailed(Exception):
 
 
 class WorkerSignals(QObject):
+    files_found = Signal(list)
     progress = Signal(float, list)
     log = Signal(str, object)
 
@@ -153,6 +154,10 @@ class ParallelConvertThread(QThread):
             self._log('no_files')
             return
 
+        self.signals.files_found.emit([
+            os.path.relpath(os.path.join(folder, filename), self.root_folder)
+            for folder, filename in self._files
+        ])
         self._log('batch_found', total=total, parallel=self.parallel)
 
         workers = [

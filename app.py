@@ -4,11 +4,11 @@ from pathlib import Path
 import sys
 
 from PySide6.QtCore import QLocale, QSettings, Qt, QUrl
-from PySide6.QtGui import QDesktopServices, QIcon, QPixmap
+from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
+    QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel,
     QLineEdit, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QSizePolicy,
-    QSpinBox, QVBoxLayout, QWidget,
+    QSpinBox, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
 from conversion import ParallelConvertThread, WorkerSignals, find_media_tool
@@ -24,23 +24,6 @@ OUTCOMES = {
     'file_exhausted': 'failed',
     'file_error': 'failed',
 }
-
-
-def card(layout: QVBoxLayout) -> QVBoxLayout:
-    frame = QFrame()
-    frame.setObjectName('card')
-    layout.addWidget(frame)
-    body = QVBoxLayout(frame)
-    body.setContentsMargins(18, 14, 18, 14)
-    body.setSpacing(10)
-    return body
-
-
-def label(role: str) -> QLabel:
-    widget = QLabel()
-    widget.setObjectName(role)
-    widget.setTextFormat(Qt.TextFormat.PlainText)
-    return widget
 
 
 class MainWindow(QWidget):
@@ -59,79 +42,49 @@ class MainWindow(QWidget):
         self.events = deque(maxlen=300)
         self.counts = {'converted': 0, 'skipped': 0, 'failed': 0}
         self.scan_failed = False
+        self.rows: dict[str, QTreeWidgetItem] = {}
 
-        self.setObjectName('window')
         self.setWindowIcon(QIcon(str(ASSETS / 'app.ico')))
         self.setAcceptDrops(True)
-        style = (ASSETS / 'style.qss').read_text(encoding='utf-8')
-        self.setStyleSheet(style.replace('@ASSETS@', ASSETS.as_posix()))
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 20, 24, 22)
-        layout.setSpacing(14)
-        self._build_header(layout)
+        layout.setContentsMargins(14, 12, 14, 12)
+        layout.setSpacing(9)
         self._build_source(layout)
+        self._build_files(layout)
         self._build_progress(layout)
-        self._build_log(layout)
-        self.resize(816, 646)
-        self.setMinimumSize(690, 595)
+        self._build_actions(layout)
+        self.resize(740, 455)
+        self.setMinimumSize(620, 350)
         self._retranslate()
         self._sync_actions()
 
-    def _build_header(self, layout):
-        header = QFrame()
-        header.setObjectName('header')
-        row = QHBoxLayout(header)
-        row.setContentsMargins(18, 16, 18, 16)
-        row.setSpacing(14)
-        mark = QLabel()
-        pixmap = QPixmap(str(ASSETS / 'mark.png'))
-        pixmap.setDevicePixelRatio(2)
-        mark.setPixmap(pixmap)
-        row.addWidget(mark)
-
-        heading = QVBoxLayout()
-        heading.setSpacing(2)
-        self.title = label('title')
-        self.subtitle = label('subtitle')
-        heading.addWidget(self.title)
-        heading.addWidget(self.subtitle)
-        row.addLayout(heading)
-        row.addStretch()
-
-        self.ffmpeg_status = QPushButton()
-        self.ffmpeg_status.setObjectName('engineStatus')
-        self.ffmpeg_status.clicked.connect(self._ffmpeg_help)
-        row.addWidget(self.ffmpeg_status)
-        self.languages = QComboBox()
-        for code, name in LANGUAGES.items():
-            self.languages.addItem(name, code)
-        self.languages.setCurrentIndex(self.languages.findData(self.language))
-        self.languages.currentIndexChanged.connect(self._switch_language)
-        row.addWidget(self.languages)
-        layout.addWidget(header)
-
     def _build_source(self, layout):
-        body = card(layout)
-        self.source_title = label('sectionTitle')
-        body.addWidget(self.source_title)
         row = QHBoxLayout()
+        self.source_title = QLabel()
         self.source = QLineEdit()
         self.source.setClearButtonEnabled(True)
         self.source.textChanged.connect(self._sync_actions)
         self.source_title.setBuddy(self.source)
         self.browse = QPushButton()
         self.browse.clicked.connect(self._choose_folder)
+        self.languages = QComboBox()
+        for code, name in LANGUAGES.items():
+            self.languages.addItem(name, code)
+        self.languages.setCurrentIndex(self.languages.findData(self.language))
+        self.languages.currentIndexChanged.connect(self._switch_language)
+        row.addWidget(self.source_title)
         row.addWidget(self.source, 1)
         row.addWidget(self.browse)
-        body.addLayout(row)
+        row.addWidget(self.languages)
+        layout.addLayout(row)
 
         options = QHBoxLayout()
         options.setSpacing(15)
         self.recursive = QCheckBox()
         self.recursive.setChecked(True)
         self.delete_source = QCheckBox()
-        self.jobs_title = label('muted')
+        self.jobs_title = QLabel()
         self.jobs = QSpinBox()
         self.jobs.setRange(1, 8)
         self.jobs.setValue(4)
@@ -141,59 +94,80 @@ class MainWindow(QWidget):
         options.addStretch()
         options.addWidget(self.jobs_title)
         options.addWidget(self.jobs)
-        body.addLayout(options)
-        self.output_hint = label('muted')
-        body.addWidget(self.output_hint)
+        layout.addLayout(options)
+
+    def _build_files(self, layout):
+        self.files = QTreeWidget()
+        self.files.setColumnCount(3)
+        self.files.setRootIsDecorated(False)
+        self.files.setUniformRowHeights(True)
+        self.files.setAlternatingRowColors(True)
+        header = self.files.header()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        header.setMinimumSectionSize(85)
+        header.setStretchLastSection(False)
+        header.resizeSection(2, 185)
+        layout.addWidget(self.files, 3)
+
+        self.log = QPlainTextEdit()
+        self.log.setReadOnly(True)
+        self.log.setUndoRedoEnabled(False)
+        self.log.setMaximumBlockCount(1400)
+        self.log.setVisible(False)
+        layout.addWidget(self.log, 2)
 
     def _build_progress(self, layout):
-        body = card(layout)
-        top = QHBoxLayout()
-        self.progress_title = label('sectionTitle')
-        self.percent = label('percent')
-        self.percent.setText('0%')
-        top.addWidget(self.progress_title)
-        top.addWidget(self.percent)
-        top.addStretch()
-        self.cancel_button = QPushButton()
-        self.cancel_button.clicked.connect(self.cancel)
-        self.start_button = QPushButton()
-        self.start_button.setObjectName('primary')
-        self.start_button.clicked.connect(self.start)
-        top.addWidget(self.cancel_button)
-        top.addWidget(self.start_button)
-        body.addLayout(top)
-
+        row = QHBoxLayout()
         self.progress = QProgressBar()
         self.progress.setRange(0, 1000)
+        self.progress.setValue(0)
         self.progress.setTextVisible(False)
-        body.addWidget(self.progress)
+        self.percent = QLabel('0%')
+        row.addWidget(self.progress, 1)
+        row.addWidget(self.percent)
+        layout.addLayout(row)
+
         row = QHBoxLayout()
-        self.status = label('muted')
+        self.status = QLabel()
+        self.status.setTextFormat(Qt.TextFormat.PlainText)
         self.status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         row.addWidget(self.status, 1)
         row.setSpacing(14)
         self.outcome = {}
         for key in self.counts:
-            self.outcome[key] = label(key)
+            self.outcome[key] = QLabel()
             row.addWidget(self.outcome[key])
-        body.addLayout(row)
+        layout.addLayout(row)
 
-    def _build_log(self, layout):
-        header = QHBoxLayout()
-        self.log_title = label('sectionTitle')
+    def _build_actions(self, layout):
+        row = QHBoxLayout()
+        self.log_toggle = QPushButton()
+        self.log_toggle.setCheckable(True)
+        self.log_toggle.toggled.connect(self._toggle_log)
         self.copy_button = QPushButton()
-        self.copy_button.setObjectName('quiet')
         self.copy_button.setEnabled(False)
         self.copy_button.clicked.connect(self._copy_log)
-        header.addWidget(self.log_title)
-        header.addStretch()
-        header.addWidget(self.copy_button)
-        layout.addLayout(header)
-        self.log = QPlainTextEdit()
-        self.log.setReadOnly(True)
-        self.log.setUndoRedoEnabled(False)
-        self.log.setMaximumBlockCount(1400)
-        layout.addWidget(self.log, 1)
+        self.copy_button.setVisible(False)
+        self.ffmpeg_status = QPushButton()
+        self.ffmpeg_status.clicked.connect(self._ffmpeg_help)
+        self.cancel_button = QPushButton()
+        self.cancel_button.clicked.connect(self.cancel)
+        self.start_button = QPushButton()
+        self.start_button.clicked.connect(self.start)
+        self.start_button.setDefault(True)
+        row.addWidget(self.log_toggle)
+        row.addWidget(self.copy_button)
+        row.addWidget(self.ffmpeg_status)
+        row.addStretch()
+        row.addWidget(self.cancel_button)
+        row.addWidget(self.start_button)
+        layout.addLayout(row)
+
+    def _toggle_log(self, visible):
+        self.log.setVisible(visible)
+        self.copy_button.setVisible(visible)
+        self.log_toggle.setText(self.tr_text('hide_log' if visible else 'show_log'))
 
     def tr_text(self, message, **values):
         return translate(self.language, message, **values)
@@ -201,20 +175,25 @@ class MainWindow(QWidget):
     def _retranslate(self):
         self.setWindowTitle(self.tr_text('title'))
         for widget, key in (
-            (self.title, 'title'), (self.subtitle, 'subtitle'), (self.source_title, 'source'),
+            (self.source_title, 'source'),
             (self.browse, 'browse'), (self.recursive, 'subfolders'), (self.delete_source, 'delete'),
-            (self.jobs_title, 'workers'), (self.output_hint, 'output_location'),
-            (self.progress_title, 'progress'), (self.cancel_button, 'cancel'),
-            (self.start_button, 'start'), (self.log_title, 'activity'), (self.copy_button, 'copy_log'),
+            (self.jobs_title, 'workers'), (self.cancel_button, 'cancel'),
+            (self.start_button, 'start'), (self.copy_button, 'copy_log'),
         ):
             widget.setText(self.tr_text(key))
         self.languages.setAccessibleName(self.tr_text('language'))
         self.source.setAccessibleName(self.tr_text('source'))
         self.source.setPlaceholderText(self.tr_text('placeholder'))
+        self.source.setToolTip(self.tr_text('output_location'))
         self.delete_source.setToolTip(self.tr_text('delete_tip'))
         self.jobs.setAccessibleName(self.tr_text('workers'))
         self.log.setAccessibleName(self.tr_text('activity'))
         self.log.setPlaceholderText(self.tr_text('empty_log'))
+        self.progress.setAccessibleName(self.tr_text('progress'))
+        self.files.setHeaderLabels([self.tr_text(key) for key in ('file', 'state', 'method')])
+        self._toggle_log(self.log_toggle.isChecked())
+        for item in self.rows.values():
+            self._translate_row(item)
         self._show_ffmpeg_status()
         self._refresh_outcomes()
         self._refresh_status()
@@ -227,11 +206,9 @@ class MainWindow(QWidget):
         self._retranslate()
 
     def _show_ffmpeg_status(self):
-        key = 'ffmpeg_found' if self.ffmpeg else 'ffmpeg_missing'
-        self.ffmpeg_status.setText(self.tr_text(key))
-        self.ffmpeg_status.setToolTip(self.ffmpeg or self.tr_text('ffmpeg_help'))
-        self.ffmpeg_status.setCursor(Qt.CursorShape.ArrowCursor if self.ffmpeg else Qt.CursorShape.PointingHandCursor)
-        self.ffmpeg_status.setFocusPolicy(Qt.FocusPolicy.NoFocus if self.ffmpeg else Qt.FocusPolicy.StrongFocus)
+        self.ffmpeg_status.setText(self.tr_text('ffmpeg_missing'))
+        self.ffmpeg_status.setToolTip(self.tr_text('ffmpeg_help'))
+        self.ffmpeg_status.setVisible(not self.ffmpeg)
 
     def _ffmpeg_help(self):
         if not self.ffmpeg:
@@ -297,6 +274,8 @@ class MainWindow(QWidget):
 
         self.log.clear()
         self.events.clear()
+        self.files.clear()
+        self.rows.clear()
         self.copy_button.setEnabled(False)
         self.counts = dict.fromkeys(self.counts, 0)
         self.scan_failed = False
@@ -304,6 +283,7 @@ class MainWindow(QWidget):
         self._refresh_outcomes()
         self._set_progress(0, [])
         signals = WorkerSignals()
+        signals.files_found.connect(self._add_files)
         signals.progress.connect(self._set_progress)
         signals.log.connect(self._record_log)
         self.worker = ParallelConvertThread(
@@ -344,6 +324,25 @@ class MainWindow(QWidget):
         for key, count in self.counts.items():
             self.outcome[key].setText(self.tr_text(key, count=count))
 
+    def _add_files(self, paths):
+        for path in paths:
+            item = QTreeWidgetItem([path])
+            item.setToolTip(0, path)
+            self.rows[path] = item
+            self._set_row(item, 'row_queued')
+        self.files.addTopLevelItems(list(self.rows.values()))
+
+    def _set_row(self, item, state, method=None):
+        item.setData(1, Qt.ItemDataRole.UserRole, state)
+        item.setData(2, Qt.ItemDataRole.UserRole, method)
+        self._translate_row(item)
+
+    def _translate_row(self, item):
+        state = item.data(1, Qt.ItemDataRole.UserRole)
+        method = item.data(2, Qt.ItemDataRole.UserRole)
+        item.setText(1, self.tr_text(state))
+        item.setText(2, self.tr_text(method) if method else '')
+
     def _record_log(self, key, data):
         self.events.append((key, data))
         self.log.appendPlainText(self.tr_text(key, **data))
@@ -354,8 +353,12 @@ class MainWindow(QWidget):
         elif key == 'scan_error':
             self.scan_failed = True
         if key in OUTCOMES:
-            self.counts[OUTCOMES[key]] += 1
+            outcome = OUTCOMES[key]
+            self.counts[outcome] += 1
+            self._set_row(self.rows[data['file']], f'row_{outcome}', data.get('method'))
             self._refresh_outcomes()
+        elif key == 'attempt':
+            self._set_row(self.rows[data['file']], 'row_working', data['method'])
 
     def _copy_log(self):
         QApplication.clipboard().setText(self.log.toPlainText())
@@ -372,6 +375,10 @@ class MainWindow(QWidget):
         self._refresh_outcomes()
         if cancelled:
             self.phase = 'cancelled'
+            for item in self.rows.values():
+                state = item.data(1, Qt.ItemDataRole.UserRole)
+                if state in {'row_queued', 'row_working'}:
+                    self._set_row(item, 'row_cancelled' if state == 'row_working' else 'row_not_run')
         elif self.scan_failed or failed:
             self.phase = 'finished_errors'
         elif converted + skipped == 0:
@@ -393,7 +400,6 @@ class MainWindow(QWidget):
 def main():
     app = QApplication(sys.argv)
     app.setApplicationName('TS to MP4')
-    app.setStyle('Fusion')
     window = MainWindow()
     window.show()
     sys.exit(app.exec())

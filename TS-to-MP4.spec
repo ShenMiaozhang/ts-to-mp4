@@ -5,14 +5,14 @@ from pathlib import PurePosixPath
 
 analysis = Analysis(
     ['app.py'],
-    datas=[('assets', 'assets')],
+    datas=[('assets/app.ico', 'assets')],
     excludes=['PySide6.QtNetwork', '_hashlib', 'ssl', '_ssl'],
 )
 
-# The Windows build uses raster Qt Widgets, PNG/ICO icons and the native
+# The Windows build uses raster Qt Widgets, an ICO icon and the native
 # folder picker. Filter plug-ins after analysis so auto-discovery still
 # collects the runtime dependencies of the plug-ins that remain.
-used_plugins = {'qwindows.dll', 'qoffscreen.dll', 'qico.dll'}
+used_plugins = {'qwindows.dll', 'qoffscreen.dll', 'qico.dll', 'qmodernwindowsstyle.dll'}
 unused_binaries = {'opengl32sw.dll', 'qt6network.dll', 'qt6pdf.dll', 'qt6svg.dll'}
 
 
