@@ -1,6 +1,10 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 from pathlib import PurePosixPath
+import sys
+
+
+portable = '--portable' in sys.argv[1:]
 
 
 analysis = Analysis(
@@ -20,6 +24,9 @@ def keep_binary(entry):
     destination = PurePosixPath(entry[0].replace('\\', '/').lower())
     if 'plugins' in destination.parts:
         return destination.name in used_plugins
+    if portable and destination.name.startswith(('api-ms-win-', 'ucrtbase.', 'msvcp140', 'vcruntime140')):
+        # Use the Windows system runtime and the Microsoft VC++ redistributable.
+        return False
     return destination.name not in unused_binaries
 
 
@@ -30,13 +37,18 @@ analysis.datas = [
 ]
 
 archive = PYZ(analysis.pure)
-exe = EXE(
-    archive,
-    analysis.scripts,
-    analysis.binaries,
-    analysis.datas,
+exe_options = dict(
     name='TS-to-MP4',
     console=False,
     upx=False,
     icon=['assets/app.ico'],
 )
+
+if portable:
+    exe = EXE(
+        archive, analysis.scripts, [], exclude_binaries=True,
+        contents_directory='runtime', **exe_options,
+    )
+    bundle = COLLECT(exe, analysis.binaries, analysis.datas, name='TS-to-MP4', upx=False)
+else:
+    exe = EXE(archive, analysis.scripts, analysis.binaries, analysis.datas, **exe_options)

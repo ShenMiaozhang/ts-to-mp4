@@ -4,6 +4,8 @@
 
 A small Qt desktop app that converts folders of MPEG-TS videos to MP4 with FFmpeg.
 
+**Windows x64:** [Download the latest portable release](https://github.com/ShenMiaozhang/ts-to-mp4/releases/latest). Extract the entire ZIP and open `TS-to-MP4.exe`.
+
 ![TS to MP4 on Windows showing the result of each file in a batch](docs/screenshot.png)
 
 - English and Simplified Chinese, with instant switching and a remembered preference.
@@ -13,7 +15,9 @@ A small Qt desktop app that converts folders of MPEG-TS videos to MP4 with FFmpe
 
 ## Run on Windows
 
-Download [FFmpeg](https://ffmpeg.org/download.html) and add its `bin` directory to `PATH`. You can also place `ffmpeg.exe` beside `app.py` or beside the EXE you build below. Open the converter, select a folder, and choose **Start conversion**. The app uses `ffprobe` for in-file progress when it is available.
+Download [FFmpeg](https://ffmpeg.org/download.html) and add its `bin` directory to `PATH`. You can also place `ffmpeg.exe` next to `TS-to-MP4.exe` or `app.py`. Open the converter, select a folder, and choose **Start conversion**. The app uses `ffprobe` for in-file progress when it is available.
+
+If Windows reports a missing `VCRUNTIME140` or `MSVCP140` DLL, install the [Microsoft Visual C++ x64 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
 
 If you enable source deletion, a TS file is eligible only after a successful direct remux with zero FFmpeg warnings. The app keeps inputs that require a retry.
 
@@ -26,18 +30,20 @@ python -m pip install -r requirements.txt
 python app.py
 ```
 
-To build the Windows EXE:
+To build the portable Windows folder used for releases:
 
 ```console
 python -m pip install -r requirements-build.txt
-python -m PyInstaller TS-to-MP4.spec
+python -m PyInstaller TS-to-MP4.spec -- --portable
 ```
 
-The standalone app is written to `dist/TS-to-MP4.exe`. FFmpeg is installed separately.
+The app is written to `dist/TS-to-MP4/`. Keep the `runtime` directory beside the EXE. The portable distribution includes [third-party notices](docs/third-party-notices.md).
 
 ## 简体中文
 
 一个用 FFmpeg 将文件夹内的 TS 视频批量转为 MP4 的 Qt 桌面工具。界面支持中英文即时切换，并记住语言选择。
+
+**Windows x64** [下载最新版 ZIP](https://github.com/ShenMiaozhang/ts-to-mp4/releases/latest)，完整解压后双击 `TS-to-MP4.exe`。
 
 1. 从 [FFmpeg 下载页](https://ffmpeg.org/download.html) 安装 FFmpeg。把它的 `bin` 文件夹加入 `PATH`，或把 `ffmpeg.exe` 放到 `app.py` 或编译后的 `TS-to-MP4.exe` 旁边。
 2. 打开工具，浏览或拖入源文件夹，选择 **开始转换**。默认包含子文件夹。
